@@ -13,6 +13,7 @@ fish_add_path -g \
     /opt/homebrew/opt/openjdk/bin \
     /opt/homebrew/opt/postgresql@15/bin \
     /opt/homebrew/bin \
+    $HOME/.docker/bin \
     $HOME/.local/bin
 
 set -gx EDITOR nvim
@@ -30,7 +31,12 @@ if test (uname) = Darwin
     set -gx HOMEBREW_BUNDLE_FILE $HOME/.config/homebrew/Brewfile
     # Docker API clients (docker-compose, testcontainers, ...) talk to the
     # podman machine's socket. It exists only while the machine is running.
-    set -gx DOCKER_HOST unix://(string trim -r -c / $TMPDIR)/podman/podman-machine-default-api.sock
+    # Without podman (Docker Desktop machines) DOCKER_HOST would override the
+    # active docker context, and Docker Desktop re-adds ~/.docker/bin to this
+    # file when it is missing from PATH.
+    if command -q podman
+        set -gx DOCKER_HOST unix://(string trim -r -c / $TMPDIR)/podman/podman-machine-default-api.sock
+    end
 end
 
 # Linux-only exports.
