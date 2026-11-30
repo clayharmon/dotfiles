@@ -1,3 +1,5 @@
 {{- $work := promptBoolOnce . "work" "Is this a work machine" -}}
+{{- $githubOrg := promptStringOnce . "github_org" "GitHub org for the herdr bar's merged PR count (blank for every org)" -}}
 [data]
     work = {{ $work }}
+    github_org = {{ $githubOrg | quote }}

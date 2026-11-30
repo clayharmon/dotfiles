@@ -14,7 +14,7 @@
       "type": "block",
       "size": { "px": 38 },
       "window_drag": true,
-      "content": { "mod": "clay-bar" }
+      "content": { "mod": "clay-bar", "props": { "org": {{ get . "github_org" | toJson }} } }
     },
     {
       "id": "work-body",
@@ -49,7 +49,9 @@
               "active": "files",
               "children": [
                 { "id": "files", "type": "block", "content": { "mod": "files" } },
-                { "id": "changes", "type": "block", "content": { "mod": "changes" } }
+                { "id": "changes", "type": "block", "content": { "mod": "changes" } }{{ if .work }},
+                { "id": "board", "type": "block", "content": { "mod": "board" } },
+                { "id": "dx-ranks", "type": "block", "content": { "mod": "dx-ranks" } }{{ end }}
               ]
             }
           ]

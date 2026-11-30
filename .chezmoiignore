@@ -5,6 +5,9 @@ README.md
 .config/backup/env
 .config/backup/password
 
+# Local only, never committed: the herdr-app Board mod reads work systems.
+.config/herdr-app/mods/board/
+
 # Three groups. Shared: fish, kitty, mise, nvim, podman (containers), and the Claude status line.
 # Everything else belongs to one OS and is ignored on the other.
 

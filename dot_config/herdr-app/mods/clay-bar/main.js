@@ -1,8 +1,8 @@
 // The one bar of the "clay" layout.
 //
 // Left to right: every space as a pill, the shown space's tabs (only when it has more than
-// one), a count of agent turns finished today, a + menu, and the PRs, Files and Changes
-// buttons.
+// one), your PRs merged since Monday with a bar per weekday, a + menu, and the PRs, Files and
+// Changes buttons. The layout's `org` prop scopes the merged count; blank counts every org.
 //
 // A pill is: the number ctrl-<n> selects on a tile in the space's color, the space's animal,
 // its name, its machine when it is not this computer, and its most urgent agent status.
@@ -11,12 +11,38 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, agents, run, openOverlay, theme, window, layout, settings, shared, setShared } from "herdr";
+import { spaces, panes, run, exec, home, props, openOverlay, theme, window, layout, settings, shared, setShared } from "herdr";
 
 const ANIMALS = ["🐑", "🦊", "🐙", "🦉", "🐢", "🐝", "🦀", "🐧", "🦔", "🐸"];
 // The shipped picker and spaces mods keep space colors the same way, in the same order,
 // so `clay` and `main` show a space in one color.
 const COLORS = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const REFRESH_MS = 5 * 60 * 1000;
+const MERGED = `query($q: String!, $endCursor: String) {
+  search(query: $q, type: ISSUE, first: 100, after: $endCursor) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest { mergedAt } }
+  }
+}`;
+
+const pad = (n) => String(n).padStart(2, "0");
+const weekday = (d) => (d.getDay() + 6) % 7;
+
+// On Saturday and Sunday this is still the Monday just worked, so the weekend shows that week.
+function monday() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - weekday(d));
+  return d;
+}
+
+function mergedQuery(org, since) {
+  const off = -since.getTimezoneOffset();
+  const zone = `${off < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
+  const day = `${since.getFullYear()}-${pad(since.getMonth() + 1)}-${pad(since.getDate())}`;
+  return ["is:pr", "is:merged", "author:@me", org && `org:${org}`, `merged:>=${day}T00:00:00${zone}`].filter(Boolean).join(" ");
+}
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -25,11 +51,6 @@ function find(node, id) {
     if (found) return found;
   }
   return null;
-}
-
-function today() {
-  const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
 // Gives each id the least-used value from `pool`, keeps what it already has, drops ids that are gone.
@@ -46,28 +67,51 @@ function assign(kept, ids, pool) {
 }
 
 export default class ClayBar extends View {
-  init() {
+  init(_props, cx) {
     this.animals = JSON.parse(localStorage.getItem("animals") ?? "{}");
-    this.done = JSON.parse(localStorage.getItem("done") ?? "null") ?? { day: today(), n: 0 };
-    this.last = {};
+    this.org = String(props()?.org ?? "").trim();
+    this.merged = JSON.parse(localStorage.getItem("merged") ?? "null");
+    cx.timer.every(REFRESH_MS, (cx) => this.refreshMerged(cx));
+    this.refreshMerged(cx);
   }
 
-  // A turn is finished when an agent goes from working to done or idle.
-  countFinished() {
-    const day = today();
-    if (this.done.day !== day) this.done = { day, n: 0 };
-    const now = {};
-    let finished = 0;
-    for (const a of agents()) {
-      if (this.last[a.address] === "working" && (a.status === "done" || a.status === "idle")) finished++;
-      now[a.address] = a.status;
-    }
-    this.last = now;
-    if (finished) {
-      this.done = { day, n: this.done.n + finished };
-      localStorage.setItem("done", JSON.stringify(this.done));
-    }
-    return this.done.n;
+  refreshMerged(cx) {
+    cx.spawn(async (cx) => {
+      const query = mergedQuery(this.org, monday());
+      const r = await exec("gh", ["api", "graphql", "--paginate", "-f", `query=${MERGED}`, "-f", `q=${query}`,
+        "--jq", ".data.search.nodes[].mergedAt"], { cwd: home() }).catch(() => null);
+      if (r?.code !== 0) return;
+      const days = [0, 0, 0, 0, 0];
+      for (const at of r.stdout.split("\n").filter(Boolean)) {
+        const i = weekday(new Date(at));
+        if (i < days.length) days[i]++;
+      }
+      this.merged = { query, days };
+      localStorage.setItem("merged", JSON.stringify(this.merged));
+      cx.notify();
+    });
+  }
+
+  mergedChip(t, stop) {
+    const week = this.merged?.query === mergedQuery(this.org, monday()) ? this.merged : null;
+    if (!week) return null;
+    const total = week.days.reduce((a, b) => a + b, 0);
+    const now = weekday(new Date());
+    const tallest = Math.max(1, ...week.days);
+    const url = `https://github.com/search?type=pullrequests&q=${encodeURIComponent(week.query)}`;
+    const tip = `Merged this week${this.org ? ` in ${this.org}` : ""}: ${WEEKDAYS.map((d, i) => `${d} ${week.days[i]}`).join(" · ")}`;
+    return h_flex().id("bar-merged").h(26).px(8).gap(6).flex_none().items_center().rounded(6).text_size(11.5).text_color(t.dim)
+      .hover((el) => el.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip)
+      .on_mouse_down("left", stop)
+      .on_click((_e, cx) => cx.spawn(async () => {
+        await exec(window()?.platform === "macos" ? "open" : "xdg-open", [url]).catch(() => null);
+      }))
+      .child(svg("mods/clay-bar/merge.svg").size(13).flex_none().text_color(t.accent))
+      .child(`${total} merged`)
+      .child(h_flex().h(14).gap(2).items_end().flex_none().children(week.days.map((n, i) =>
+        div().w(3).h(2 + Math.round((n / tallest) * 12)).rounded(1)
+          .bg(i === now ? t.accent : i < now ? t.muted : t.border))));
   }
 
   render() {
@@ -85,7 +129,6 @@ export default class ClayBar extends View {
       this.animals = animals.next;
       localStorage.setItem("animals", JSON.stringify(this.animals));
     }
-    const finished = this.countFinished();
 
     const pill = (s, i) => {
       const color = colors.next[s.id];
@@ -163,6 +206,7 @@ export default class ClayBar extends View {
       ? (root.traffic_lights[0] + 64) / (settings().zoom || 1)
       : 10;
 
+    const merged = this.mergedChip(t, stop);
     const items = all.map(pill);
     if (tabs.length > 1) {
       items.push(h_flex().px(6).flex_none().child(div().w(1).h(16).bg(t.border)));
@@ -171,12 +215,11 @@ export default class ClayBar extends View {
 
     return h_flex().size_full().min_w(0).px(10).pl(lights).gap(4).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .child(h_flex().id("clay-bar-scroll").flex_1().min_w(0).h_full().items_center().gap(4).overflow_x_scrollbar().children(items))
-      .when(finished > 0, (el) => el.child(
-        h_flex().flex_none().px(6).gap(5).items_center().text_size(11.5).text_color(t.dim)
-          .child(div().text_size(12).child(finished >= 10 ? "🚀" : finished >= 5 ? "🔥" : "🌱"))
-          .child(`${finished} done today`)))
+      .when(Boolean(merged), (el) => el.child(merged))
       .child(button("new", "+", false, () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .child(button("prs", "PRs", false, () => run("mod.open", { name: "pr" })))
+      .when(Boolean(find(root, "board")), (el) => el.child(panelButton("board", "Board")))
+      .when(Boolean(find(root, "dx-ranks")), (el) => el.child(panelButton("dx-ranks", "Ranks")))
       .child(panelButton("files", "Files"))
       .child(panelButton("changes", "Changes"));
   }

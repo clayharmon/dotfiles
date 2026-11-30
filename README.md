@@ -138,6 +138,9 @@ PR Monitor sketchybar item, no herdr plugins, and the short Brewfile (29 formula
 and 6 casks, with no personal apps or tools). A work machine also gets no
 `~/code`, `~/money`, `~/run` or `~/docs` folders and no backup job.
 
+It also asks for `github_org`. The herdr `clay` bar counts your PRs merged in that
+org since Monday; leave it blank to count every org.
+
 This repo is public, so nothing employer-specific is in it. On a work machine
 `CLAUDE.md` imports `~/.claude/CLAUDE.work.md`, a local file that is never
 committed; copy it to a new work machine by hand.
