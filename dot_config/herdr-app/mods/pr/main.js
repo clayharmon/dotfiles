@@ -38,6 +38,8 @@ const EVENTS = { COMMENT: "Comment", APPROVE: "Approve", REQUEST_CHANGES: "Reque
 const MAX_REVIEWS = 2;      // background reviews running at once, across every PRs tab
 const AUTO_PER_LOAD = 6;    // background reviews one tab starts by itself per list load
 const SLUG = /^[\w.-]+\/[\w.-]+$/;
+// JOB's own setup errors: the review never ran, so the next load tries again.
+const SETUP = /^(The clays-review skill was not found|gh has no token)/;
 
 // Every gh call names its account. A missing token stops the call (exit 3) instead of
 // letting gh fall back to whichever account is active.
@@ -48,7 +50,8 @@ const POST = AS + 'printf %s "$1" | GH_PROMPT_DISABLED=1 GH_TOKEN="$t" gh api --
 // One background review. It reads the /clays-review skill file when it runs, so the skill
 // stays the one place that says how to review: its text is the prompt, with the pull
 // request's URL as the argument, on the model, effort and tool list its header names.
-// Restricted mode adds: no user hooks, no MCP servers, file tools held to the working folder.
+// Restricted mode adds: no user hooks, no MCP servers, file tools held to the working folder
+// and the one folder the header names as `add-dir`.
 // Arguments: 1 folder for results, 2 job name, 3 clone (or the results folder), 4 gh account, 5 URL.
 const JOB = String.raw`skill="$HOME/.claude/skills/clays-review/SKILL.md"
 [ -r "$skill" ] || { echo "The clays-review skill was not found at $skill." > "$1/$2.err"; echo 4 > "$1/$2.done"; exit 0; }
@@ -59,7 +62,8 @@ allowed="$(awk '/^---[[:space:]]*$/ { n++; next } n != 1 { next } /^allowed-tool
 awk -v url="$5" 'n >= 2 { gsub(/\$ARGUMENTS/, url); print; next } /^---[[:space:]]*$/ { n++ }' "$skill" > "$1/$2.prompt"
 model="$(front model)"; [ -n "$model" ] || model=sonnet
 effort="$(front effort)"; [ -n "$effort" ] || effort=high
-GH_PROMPT_DISABLED=1 GH_TOKEN="$t" claude -p --restricted --tools "Bash,Read,Grep,Glob" --allowedTools "$allowed" --strict-mcp-config --no-session-persistence --disable-slash-commands --model "$model" --effort "$effort" --max-budget-usd 1 --output-format json < "$1/$2.prompt" > "$1/$2.out" 2> "$1/$2.err"
+add="$(front add-dir | sed "s|^~|$HOME|")"; [ -n "$add" ] || add="$1"
+GH_PROMPT_DISABLED=1 GH_TOKEN="$t" claude -p --restricted --add-dir "$add" --tools "Bash,Read,Grep,Glob" --allowedTools "$allowed" --strict-mcp-config --no-session-persistence --disable-slash-commands --model "$model" --effort "$effort" --max-budget-usd 1 --output-format json < "$1/$2.prompt" > "$1/$2.out" 2> "$1/$2.err"
 echo $? > "$1/$2.done"
 rm -f "$1/$2.prompt"`;
 const LAUNCH = 'mkdir -p "$1" && cd "$1" && (nohup sh -c "$6" job "$1" "$2" "$3" "$4" "$5" > /dev/null 2>&1 &)';
@@ -155,7 +159,8 @@ export default class Pr extends View {
     let found = [];
     try { found = (JSON.parse(status.stdout).hosts?.["github.com"] ?? []).filter((a) => a.state === "success"); } catch { /* not JSON */ }
     if (!found.length) throw new Error("gh has no github.com account. Run `gh auth login`.");
-    this.accounts = found.map((a) => a.login);
+    // An exported GH_TOKEN lists its login a second time, beside the keyring's.
+    this.accounts = [...new Set(found.map((a) => a.login))];
     this.active = found.find((a) => a.active)?.login;
   }
 
@@ -377,7 +382,8 @@ export default class Pr extends View {
 
   needsReview(row) {
     const key = keyOf(row.repo, row.number), rv = (shared("pr.reviews") ?? {})[key];
-    return SLUG.test(row.repo) && Boolean(row.sha) && !(rv && rv.sha === row.sha) && !(shared("pr.jobs") ?? {})[key];
+    const done = rv && rv.sha === row.sha && !(rv.state === "failed" && SETUP.test(rv.error ?? ""));
+    return SLUG.test(row.repo) && Boolean(row.sha) && !done && !(shared("pr.jobs") ?? {})[key];
   }
 
   // Starts queued reviews while fewer than MAX_REVIEWS are running, in any tab.
