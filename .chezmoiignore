@@ -65,6 +65,8 @@ docs/
 .local/bin/backup
 Library/
 .chezmoiscripts/darwin/05-backup-agent.sh
+# Its system-wide policy write needs sudo, and work Macs are MDM-managed.
+.chezmoiscripts/darwin/06-firefox.sh
 {{- end }}
 
 # Per-machine git identities and url rewrites, included from ~/.gitconfig.

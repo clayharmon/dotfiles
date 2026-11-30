@@ -135,8 +135,9 @@ copied to a new machine by hand.
 `chezmoi init` asks once whether this is a work machine and writes `work = true`
 into `~/.config/chezmoi/chezmoi.toml`. That flag switches: work git identity, the
 PR Monitor sketchybar item, no herdr plugins, and the short Brewfile (29 formulae
-and 6 casks, with no personal apps or tools). A work machine also gets no
-`~/code`, `~/money`, `~/run` or `~/docs` folders and no backup job.
+and 7 casks, with no personal apps or tools). A work machine also gets no
+`~/code`, `~/money`, `~/run` or `~/docs` folders, no backup job and no `06-firefox`
+script, so `chezmoi apply` never needs sudo there.
 
 It also asks for `github_org`. The herdr `clay` bar counts your PRs merged in that
 org since Monday; leave it blank to count every org.
