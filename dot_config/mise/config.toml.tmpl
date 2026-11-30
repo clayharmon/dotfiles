@@ -13,7 +13,9 @@ idiomatic_version_file_enable_tools = ["ruby", "node"]
 [tools]
 node = "lts"
 {{- if eq .chezmoi.os "darwin" }}
+{{- if .work }}
 "pipx:trek10inc/awsume" = "4.5.7"
+{{- end }}
 python = "3.12"
 ruby = "3.4"
 uv = "0.13.9"
