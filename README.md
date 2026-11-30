@@ -142,9 +142,14 @@ script, so `chezmoi apply` never needs sudo there.
 It also asks for `github_org`. The herdr `clay` bar counts your PRs merged in that
 org since Monday; leave it blank to count every org.
 
-This repo is public, so nothing employer-specific is in it. On a work machine
-`CLAUDE.md` imports `~/.claude/CLAUDE.work.md`, a local file that is never
-committed; copy it to a new work machine by hand.
+This repo is public, so nothing employer-specific is in it. These local files are
+never committed; copy them to a new work machine by hand:
+
+- `~/.config/git/local` sets the work `user.email`. `~/.gitconfig` includes it last,
+  so it wins over the template's identity.
+- `~/.claude/CLAUDE.work.md`, which `CLAUDE.md` imports.
+- The herdr-app `board` and `dx-ranks` mods. The `clay` layout shows their panels on
+  work machines.
 
 ## not in this repo
 
