@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plist hash: {{ include "Library/LaunchAgents/me.clayharmon.backup.plist.tmpl" | sha256sum }}
+# Plist hash: {{ include "private_Library/LaunchAgents/me.clayharmon.backup.plist.tmpl" | sha256sum }}
 # Credentials present: {{ if stat (joinPath .chezmoi.homeDir ".config/backup/env") }}yes{{ else }}no{{ end }}
 # The line above changes when ~/.config/backup/env appears, so the next
 # `chezmoi apply` reruns this script and loads the agent.
