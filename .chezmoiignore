@@ -64,7 +64,7 @@ docs/
 .config/backup/
 .config/systemd/
 .local/bin/backup
-Library/
+Library/LaunchAgents/me.clayharmon.backup.plist
 .chezmoiscripts/darwin/05-backup-agent.sh
 # Its system-wide policy write needs sudo, and work Macs are MDM-managed.
 .chezmoiscripts/darwin/06-firefox.sh
@@ -72,6 +72,9 @@ Library/
 
 # Per-machine git identities and url rewrites, included from ~/.gitconfig.
 .config/git/
+
+# Machine-local worktree-sweep settings: extra PATH, database names, keep list.
+.config/worktree-sweep/
 
 # Machine-local herdr keys and kitty maps, pulled in by config.toml.tmpl and kitty.conf.
 .config/herdr/local.toml

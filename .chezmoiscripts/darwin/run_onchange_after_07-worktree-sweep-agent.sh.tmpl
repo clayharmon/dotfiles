@@ -1,0 +1,10 @@
+#!/bin/bash
+# Plist hash: {{ include "private_Library/LaunchAgents/me.clayharmon.worktree-sweep.plist.tmpl" | sha256sum }}
+# Reloads the daily worktree sweep whenever its plist changes.
+set -e
+
+plist="$HOME/Library/LaunchAgents/me.clayharmon.worktree-sweep.plist"
+domain="gui/$(id -u)"
+
+launchctl bootout "$domain/me.clayharmon.worktree-sweep" 2>/dev/null || true
+launchctl bootstrap "$domain" "$plist"
